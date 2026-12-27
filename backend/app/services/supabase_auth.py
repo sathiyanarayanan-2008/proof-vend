@@ -108,37 +108,60 @@ def supabase_get_user(access_token: str) -> dict:
 
 
 def verify_supabase_token(token: str) -> AuthPrincipal:
-    """Verify Supabase HS256 JWT token strictly using SUPABASE_JWT_SECRET."""
+    """Verify Supabase access token via HS256 JWT secret or live Supabase /auth/v1/user endpoint."""
     settings = get_settings()
-    if not settings.supabase_jwt_secret.strip():
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Supabase JWT verification is not configured (SUPABASE_JWT_SECRET missing).",
-        )
-    try:
-        claims = jwt.decode(
-            token,
-            settings.supabase_jwt_secret,
-            algorithms=["HS256"],
-            options={"verify_aud": False, "require": ["sub", "exp"]},
-        )
-    except jwt.ExpiredSignatureError as exc:
-        raise HTTPException(status_code=401, detail="Supabase access token expired.") from exc
-    except jwt.InvalidTokenError as exc:
-        raise HTTPException(status_code=401, detail=f"Invalid Supabase access token: {exc}") from exc
+    if settings.supabase_jwt_secret.strip():
+        try:
+            claims = jwt.decode(
+                token,
+                settings.supabase_jwt_secret,
+                algorithms=["HS256"],
+                options={"verify_aud": False, "require": ["sub", "exp"]},
+            )
+            # Strictly read app_metadata (NEVER user_metadata!)
+            app_meta = claims.get("app_metadata") or {}
+            role = str(app_meta.get("role") or "CUSTOMER").upper()
+            if role not in {"CUSTOMER", "OPERATOR", "ADMIN"}:
+                role = "CUSTOMER"
+            return AuthPrincipal(
+                user_id=str(claims.get("sub")),
+                email=str(claims.get("email") or "unknown@supabase.local").lower(),
+                role=role,
+                auth_source="SUPABASE_JWT",
+                raw_token=token,
+            )
+        except jwt.ExpiredSignatureError as exc:
+            raise HTTPException(status_code=401, detail="Supabase access token expired.") from exc
+        except jwt.InvalidTokenError as exc:
+            # If project uses asymmetric ES256/RS256 signing keys, fall back to /auth/v1/user
+            try:
+                header = jwt.get_unverified_header(token)
+            except jwt.InvalidTokenError:
+                header = {}
+            alg = str(header.get("alg") or "").upper()
+            if alg == "HS256" or not (settings.supabase_url.strip() and settings.supabase_anon_key.strip()):
+                raise HTTPException(status_code=401, detail=f"Invalid Supabase access token: {exc}") from exc
 
-    # Strictly read app_metadata (NEVER user_metadata!)
-    app_meta = claims.get("app_metadata") or {}
-    role = str(app_meta.get("role") or "CUSTOMER").upper()
-    if role not in {"CUSTOMER", "OPERATOR", "ADMIN"}:
-        role = "CUSTOMER"
+    if settings.supabase_url.strip() and settings.supabase_anon_key.strip():
+        user_data = supabase_get_user(token)
+        app_meta = user_data.get("app_metadata") or {}
+        role = str(app_meta.get("role") or "CUSTOMER").upper()
+        if role not in {"CUSTOMER", "OPERATOR", "ADMIN"}:
+            role = "CUSTOMER"
+        uid = user_data.get("id")
+        if not uid:
+            raise HTTPException(status_code=401, detail="Invalid Supabase user payload.")
+        return AuthPrincipal(
+            user_id=str(uid),
+            email=str(user_data.get("email") or "unknown@supabase.local").lower(),
+            role=role,
+            auth_source="SUPABASE_JWT",
+            raw_token=token,
+        )
 
-    return AuthPrincipal(
-        user_id=str(claims.get("sub")),
-        email=str(claims.get("email") or "unknown@supabase.local").lower(),
-        role=role,
-        auth_source="SUPABASE_JWT",
-        raw_token=token,
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="Supabase JWT verification is not configured (set SUPABASE_JWT_SECRET or SUPABASE_URL + SUPABASE_ANON_KEY).",
     )
 
 

@@ -10,12 +10,17 @@ from .config import get_settings
 
 
 def normalize_database_url(raw_url: str) -> str:
-    """Normalize postgres:// / postgresql:// URLs to SQLAlchemy psycopg2 driver."""
+    """Normalize postgres://, postgresql://, and postgresql+psycopg:// URLs to psycopg2."""
     url = raw_url.strip()
     if url.startswith("postgres://"):
         url = "postgresql+psycopg2://" + url[len("postgres://") :]
+    elif url.startswith("postgresql+psycopg://"):
+        url = "postgresql+psycopg2://" + url[len("postgresql+psycopg://") :]
     elif url.startswith("postgresql://"):
         url = "postgresql+psycopg2://" + url[len("postgresql://") :]
+    if "supabase.com" in url or "supabase.co" in url:
+        if "sslmode=" not in url:
+            url += ("&" if "?" in url else "?") + "sslmode=require"
     return url
 
 
