@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "author": "ProofVend 2.0",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-potentiometer", "id": "potFlow", "top": -40, "left": 210, "attrs": { "label": "Flow Rate Sim" } },
+    { "type": "wokwi-led", "id": "ledPump", "top": 120, "left": 210, "attrs": { "color": "cyan", "label": "Pump Relay" } },
+    { "type": "wokwi-led", "id": "ledFault", "top": 180, "left": 210, "attrs": { "color": "red", "label": "Fault Lock" } },
+    { "type": "wokwi-pushbutton", "id": "btnFault", "top": 240, "left": 180, "attrs": { "color": "red", "label": "Inject Fault" } },
+    { "type": "wokwi-resistor", "id": "r1", "top": 140, "left": 140, "attrs": { "value": "220" } },
+    { "type": "wokwi-resistor", "id": "r2", "top": 200, "left": 140, "attrs": { "value": "220" } }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "potFlow:VCC", "esp:3V3", "red", [] ],
+    [ "potFlow:GND", "esp:GND.1", "black", [] ],
+    [ "potFlow:SIG", "esp:34", "green", [] ],
+    [ "esp:26", "r1:1", "cyan", [] ],
+    [ "r1:2", "ledPump:A", "cyan", [] ],
+    [ "ledPump:C", "esp:GND.1", "black", [] ],
+    [ "esp:25", "r2:1", "red", [] ],
+    [ "r2:2", "ledFault:A", "red", [] ],
+    [ "ledFault:C", "esp:GND.1", "black", [] ],
+    [ "btnFault:1.l", "esp:32", "orange", [] ],
+    [ "btnFault:2.r", "esp:GND.1", "black", [] ]
+  ],
+  "dependencies": {}
+}
